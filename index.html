@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>순간필름</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="순간필름">
+<meta name="theme-color" content="#120f0d">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&family=Gaegu:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#120f0d;--ink:#f3ece2;--dim:#91877c;--acc:#ff7a1a;--panel:#1f1a17;--line:#3a312b}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;min-width:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;cursor:pointer}
+[hidden]{display:none!important}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;gap:6px;padding:10px 12px 6px;overflow-x:auto;scrollbar-width:none;flex:none}
+header::-webkit-scrollbar{display:none}
+.pill{flex:none;background:var(--panel);border:1px solid var(--line);border-radius:999px;height:36px;padding:0 13px;font-size:13px;white-space:nowrap}
+.pill.on{border-color:var(--acc);color:var(--acc)}
+#view{flex:1;position:relative;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden}
+#stage{position:relative;background:#fbf9f4;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+#stage.bare{background:transparent;box-shadow:none}
+#pic{position:relative;overflow:hidden;background:#000}
+#gl{display:block;width:100%;height:100%}
+.stamp{position:absolute;pointer-events:none;line-height:1}
+#stO{right:5%;bottom:5%;font-family:"Share Tech Mono",monospace;font-weight:700;color:#ff8a2a;text-shadow:0 0 6px rgba(255,120,30,.7)}
+#stC{inset:5%;font-family:VT323,monospace;color:#fff;text-shadow:2px 2px 0 rgba(0,0,0,.55);display:flex;flex-direction:column;justify-content:space-between}
+#cap{position:absolute;left:0;right:0;bottom:0;background:transparent;border:0;outline:0;text-align:center;font-family:Gaegu,cursive;font-weight:700;color:#3a332d;-webkit-user-select:text;user-select:text}
+#cap::placeholder{color:#c2b8ab}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
+#count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:120px VT323,monospace;color:#fff;text-shadow:0 4px 20px rgba(0,0,0,.6);pointer-events:none}
+#recT{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#e5372b;color:#fff;border-radius:6px;padding:2px 10px;font:20px VT323,monospace}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 60px);transform:translateX(-50%);background:rgba(20,16,14,.92);border:1px solid var(--line);padding:8px 14px;border-radius:10px;font-size:13px;z-index:20;transition:opacity .3s;opacity:0;pointer-events:none;max-width:90vw;text-align:center}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+<button class="pill" id="bAlbum">앨범</button>
+<button class="pill" id="bAspect">3:4</button>
+<button class="pill" id="bDate">날짜</button>
+<button class="pill" id="bFrame">프레임 없음</button>
+<button class="pill" id="bTimer">타이머 끔</button>
+<button class="pill" id="bBack" hidden>카메라로</button>
+</header>
+<input type="file" id="file" accept="image/*" hidden>
+<video id="vid" playsinline muted autoplay style="position:absolute;width:2px;height:2px;opacity:0;pointer-events:none"></video>
+
+<main id="view">
+<div id="stage">
+<div id="pic">
+<canvas id="gl"></canvas>
+<div class="stamp" id="stO"></div>
+<div class="stamp" id="stC"><span>▶ PLAY</span><span id="stC2"></span></div>
+<div id="flash"></div>
+<div id="count"></div>
+<div id="recT" hidden>00:00</div>
+</div>
+<input id="cap" maxlength="24" placeholder="문구를 적어 보세요" hidden>
+</div>
+</main>
+
+<style>
+#strRow{display:flex;align-items:center;gap:10px;padding:6px 18px 0;font-size:12px;color:var(--dim);flex:none}
+#str{flex:1;accent-color:var(--acc);height:28px}
+#strV{width:36px;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
+#filters{display:flex;gap:8px;overflow-x:auto;padding:8px 14px 4px;scrollbar-width:none;flex:none;scroll-snap-type:x proximity}
+#filters::-webkit-scrollbar{display:none}
+.fl{flex:none;width:66px;background:none;border:0;padding:0;font-size:11px;color:var(--dim);scroll-snap-align:center}
+.fl i{display:block;width:58px;height:58px;margin:0 auto 4px;border-radius:14px;border:2px solid transparent;outline:1px solid var(--line)}
+.fl.on{color:var(--ink)}.fl.on i{border-color:var(--acc);outline-color:transparent}
+</style>
+<div id="strRow"><span>강도</span><input type="range" id="str" min="0" max="100" value="100"><span id="strV">100</span></div>
+<nav id="filters"></nav>
+
+<style>
+#modes{display:flex;justify-content:center;gap:22px;padding:6px 0 2px;font-size:13px;flex:none}
+#modes button{background:none;border:0;color:var(--dim);padding:6px 4px;letter-spacing:.02em}
+#modes button.on{color:var(--acc)}
+footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 28px 14px;flex:none}
+#thumb{width:52px;height:52px;border-radius:10px;background:#2a231f center/cover;border:2px solid var(--line);padding:0}
+#shoot{width:76px;height:76px;border-radius:50%;border:4px solid var(--ink);background:transparent;padding:5px}
+#shoot span{display:block;width:100%;height:100%;border-radius:50%;background:var(--ink);transition:transform .2s,border-radius .2s,background .2s}
+#shoot:active span{transform:scale(.9)}
+.video #shoot span{background:#e5372b}
+.rec #shoot span{border-radius:10px;transform:scale(.5)}
+.edit #shoot span{background:var(--acc)}
+#flip{justify-self:end;width:52px;height:52px;border-radius:50%;background:var(--panel);border:1px solid var(--line);font-size:22px}
+.rec header,.rec #filters,.rec #strRow,.rec #modes{pointer-events:none;opacity:.35}
+.edit #modes,.edit #flip{visibility:hidden}
+</style>
+<div id="modes"><button id="mPhoto" class="on">사진</button><button id="mVideo">영상</button></div>
+<footer>
+<button id="thumb" aria-label="찍은 사진 보기"></button>
+<button id="shoot" aria-label="촬영"><span></span></button>
+<button id="flip" aria-label="카메라 전환">⟲</button>
+</footer>
+</div>
+
+<style>
+#start{position:fixed;inset:0;z-index:10;background:radial-gradient(120% 80% at 50% 30%,#3a2416 0%,#120f0d 60%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:30px;text-align:center}
+#start h1{font:72px/1 VT323,monospace;color:var(--acc);text-shadow:0 0 18px rgba(255,122,26,.5)}
+#start p{color:var(--dim);font-size:14px}
+.big{width:min(300px,100%);height:52px;border-radius:14px;border:0;background:var(--acc);color:#1a0f07;font-weight:700;font-size:16px}
+.big.ghost{background:transparent;border:1px solid var(--line);color:var(--ink);font-weight:500}
+#err{color:#ff9b80;font-size:13px;max-width:320px}
+</style>
+<div id="start">
+<h1>순간필름</h1>
+<p>캠코더 · 인스탁스 · 옛날 디카 감성 카메라</p>
+<button class="big" id="go">카메라 켜기</button>
+<button class="big ghost" id="goAlbum">앨범 사진 꾸미기</button>
+<p id="err"></p>
+</div>
+
+<style>
+#review{position:fixed;inset:0;z-index:15;background:#0b0908;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#rvMedia{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:14px}
+#rvMedia img,#rvMedia video{max-width:100%;max-height:100%;object-fit:contain;border-radius:4px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+#rvStrip{display:flex;gap:6px;overflow-x:auto;padding:4px 14px;flex:none;scrollbar-width:none}
+#rvStrip button{flex:none;width:48px;height:48px;border-radius:8px;border:2px solid transparent;background:#222 center/cover;padding:0;position:relative}
+#rvStrip button.on{border-color:var(--acc)}
+#rvStrip button.v::after{content:"▶";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;text-shadow:0 1px 3px #000}
+.rvBar{display:flex;gap:8px;padding:10px 14px 14px;flex:none}
+.rvBar button{flex:1;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:15px}
+.rvBar #rvSave{flex:2;background:var(--acc);border:0;color:#1a0f07;font-weight:700}
+#rvHint{text-align:center;font-size:12px;color:var(--dim);padding:0 14px}
+</style>
+<div id="review" hidden>
+<div id="rvMedia"></div>
+<p id="rvHint">저장을 누른 뒤 공유 메뉴에서 ‘이미지 저장’ 또는 ‘비디오 저장’을 고르세요</p>
+<div id="rvStrip"></div>
+<div class="rvBar"><button id="rvClose">닫기</button><button id="rvSave">사진 앱에 저장</button><button id="rvDel">삭제</button></div>
+</div>
+<div id="toast"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const app=$('#app'),video=$('#vid'),gc=$('#gl'),stage=$('#stage'),pic=$('#pic');
+
+/* ---------- 필터 정의 ---------- */
+const P0={expo:0,con:1,sat:1,temp:0,tint:0,fade:0,grain:0,vig:0,chroma:0,scan:0,soft:0,bloom:0,leak:0,shc:[0,0,0],hic:[0,0,0]};
+const FILTERS=[
+ {id:'pure',name:'Pure',sw:'linear-gradient(135deg,#e9e4dc,#8a8580)',p:{}},
+ {id:'tape',name:'Tape 97',stamp:'cam',sw:'linear-gradient(135deg,#2f3d4c 0%,#7b8a8f 50%,#c89a6c 100%)',
+  p:{expo:.04,con:.86,sat:.74,temp:.1,tint:-.12,fade:.1,grain:.1,vig:.38,chroma:.0035,scan:.08,soft:1.3,shc:[0,.025,.06],hic:[.05,.03,-.02]}},
+ {id:'night',name:'Night Tape',stamp:'cam',sw:'linear-gradient(135deg,#0d1a14,#2e4a3a 60%,#9bb07a)',
+  p:{expo:.07,con:1.08,sat:.55,temp:-.05,tint:-.3,fade:.06,grain:.16,vig:.5,chroma:.0045,scan:.12,soft:1.6,shc:[-.02,.05,.02],hic:[.02,.05,.0]}},
+ {id:'instax',name:'Insta Mini',sw:'linear-gradient(135deg,#f6e3c8,#e9b48c 55%,#8fa79a)',
+  p:{expo:.13,con:.9,sat:.86,temp:.17,tint:.05,fade:.13,grain:.05,vig:.28,soft:.7,shc:[-.02,.035,.03],hic:[.05,.035,-.03],leak:.16}},
+ {id:'pearl',name:'Pearl Flash',sw:'linear-gradient(135deg,#ffffff,#e6e9f0 55%,#b9c2d0)',
+  p:{expo:.2,con:.95,sat:.82,temp:-.06,fade:.05,grain:.035,vig:.12,bloom:.32,hic:[.02,.03,.05]}},
+ {id:'frost',name:'Frost Blue',sw:'linear-gradient(135deg,#d8f0ff,#4f9cd6 55%,#123a5c)',
+  p:{expo:.05,con:1.08,sat:1.06,temp:-.32,tint:.03,fade:.05,grain:.04,vig:.25,shc:[-.03,.02,.07],hic:[-.02,.02,.04]}},
+ {id:'cinna',name:'Cinnamon',sw:'linear-gradient(135deg,#f3d2a2,#c27a45 55%,#5a3020)',
+  p:{expo:.06,con:1.03,sat:.85,temp:.33,tint:.08,fade:.09,grain:.065,vig:.32,shc:[.06,.015,-.03],hic:[.06,.025,-.04],leak:.1}}
+];
+const FMAP=Object.fromEntries(FILTERS.map(f=>[f.id,f]));
+
+/* ---------- 설정 저장 ---------- */
+const DEF={f:'instax',str:{},date:true,frame:'none',aspect:'3:4',timer:0,caption:''};
+let S=DEF;
+try{S={...DEF,...JSON.parse(localStorage.getItem('moment')||'{}')}}catch(e){}
+const save=()=>{try{localStorage.setItem('moment',JSON.stringify(S))}catch(e){}};
+
+/* ---------- WebGL ---------- */
+const gl=gc.getContext('webgl',{preserveDrawingBuffer:true,antialias:false,premultipliedAlpha:false});
+const VS=`attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
+const FS=`precision highp float;
+varying vec2 v;uniform sampler2D t;uniform vec2 res;uniform float time,str,mir;uniform vec4 crop;
+uniform float expo,con,sat,temp,tint,fade,grain,vig,chroma,scan,soft,bloom,leak;uniform vec3 shc,hic;
+float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+vec3 S(vec2 u){return texture2D(t,u).rgb;}
+void main(){
+ vec2 q=v; if(mir>.5) q.x=1.-q.x;
+ vec2 uv=crop.zw+q*crop.xy;
+ vec3 o=S(uv);
+ vec2 px=crop.xy/res;
+ vec2 u=uv;
+ if(chroma>0.) u.x+=(h(vec2(floor(v.y*res.y/3.),floor(time*12.)))-.5)*chroma*.5;
+ vec3 c=S(u);
+ if(soft>0.){vec2 d=px*soft*1.5;c=(c*2.+S(u+vec2(d.x,0.))+S(u-vec2(d.x,0.))+S(u+vec2(0.,d.y))+S(u-vec2(0.,d.y)))/6.;}
+ if(chroma>0.){c.r=mix(c.r,S(u+vec2(chroma,0.)).r,.85);c.b=mix(c.b,S(u-vec2(chroma,0.)).b,.85);}
+ c*=pow(2.,expo);
+ c.r+=temp*.1;c.b-=temp*.1;c.g-=tint*.06;
+ c=(c-.5)*con+.5;
+ float l=dot(c,vec3(.299,.587,.114));
+ c=mix(vec3(l),c,sat);
+ c+=shc*(1.-smoothstep(0.,.55,l))+hic*smoothstep(.45,1.,l);
+ c+=bloom*smoothstep(.55,1.,l)*.35+bloom*.04;
+ c=mix(vec3(fade),vec3(1.-fade*.25),clamp(c,0.,1.));
+ c+=leak*vec3(1.,.45,.15)*smoothstep(.55,1.05,v.x)*(.6+.4*sin(v.y*3.+1.));
+ c*=1.-vig*smoothstep(.3,.85,distance(v,vec2(.5)));
+ if(scan>0.) c*=1.-scan*(.5+.5*sin(v.y*res.y*1.5708));
+ c+=(h(v*res+fract(time)*91.)-.5)*grain;
+ gl_FragColor=vec4(mix(o,clamp(c,0.,1.),str),1.);
+}`;
+const U={};let maxTex=4096;
+if(gl){
+ const mk=(ty,src)=>{const s=gl.createShader(ty);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s};
+ const pr=gl.createProgram();gl.attachShader(pr,mk(gl.VERTEX_SHADER,VS));gl.attachShader(pr,mk(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+ const a=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+ for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+ for(const n of ['res','time','str','crop','mir',...Object.keys(P0)])U[n]=gl.getUniformLocation(pr,n);
+ maxTex=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_VIEWPORT_DIMS)[0],4096);
+}
+
+/* ---------- 상태 ---------- */
+let stream=null,facing='environment',mode='photo',editImg=null,editDate=null,editAspect='orig',dirty=true,recState=null,shots=[],cur=-1,busy=false;
+const isEdit=()=>mode==='edit';
+const ASP={'3:4':3/4,'1:1':1,'9:16':9/16};
+function srcDims(){return isEdit()?[editImg.width,editImg.height]:[video.videoWidth,video.videoHeight]}
+function aspectVal(){const k=isEdit()?editAspect:S.aspect;if(k==='orig'){const[w,h]=srcDims();return w/h}return ASP[k]}
+function target(cap){const[sw,sh]=srcDims(),a=aspectVal();let w,h;if(sw/sh>a){h=sh;w=sh*a}else{w=sw;h=sw/a}const k=Math.min(1,cap/Math.max(w,h));return[Math.max(2,Math.round(w*k)&~1),Math.max(2,Math.round(h*k)&~1)]}
+const filt=()=>FMAP[S.f]||FILTERS[0];
+const strength=()=>(S.str[S.f]??100)/100;
+
+function draw(src,upload,w,h,time){
+ if(gc.width!==w||gc.height!==h){gc.width=w;gc.height=h}
+ gl.viewport(0,0,w,h);
+ if(upload)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);
+ const[sw,sh]=srcDims(),ta=w/h,sa=sw/sh;let cx=1,cy=1;if(sa>ta)cx=ta/sa;else cy=sa/ta;
+ gl.uniform4f(U.crop,cx,cy,(1-cx)/2,(1-cy)/2);
+ gl.uniform2f(U.res,w,h);gl.uniform1f(U.time,time);
+ gl.uniform1f(U.str,filt().id==='pure'?0:strength());
+ gl.uniform1f(U.mir,!isEdit()&&facing==='user'?1:0);
+ const p={...P0,...filt().p};
+ for(const k in P0){const val=p[k];Array.isArray(val)?gl.uniform3fv(U[k],val):gl.uniform1f(U[k],val)}
+ gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+}
+
+/* ---------- 날짜 / 프레임 ---------- */
+const MON=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+const z=n=>String(n).padStart(2,'0');
+function stampText(d){const H=d.getHours(),h12=H%12||12;return{o:`'${String(d.getFullYear()).slice(2)} ${z(d.getMonth()+1)} ${z(d.getDate())}`,c1:`${H<12?'AM':'PM'} ${h12}:${z(d.getMinutes())}`,c2:`${MON[d.getMonth()]}. ${z(d.getDate())} ${d.getFullYear()}`}}
+const stampStyle=()=>filt().stamp||'orange';
+const FRAMES={none:[0,0,0,0],print:[.045,.045,.045,.045],pola:[.06,.06,.06,.27]};
+const FRAME_NAMES={none:'프레임 없음',print:'인화 테두리',pola:'폴라로이드'};
+
+function drawStamp(x,ox,oy,W,H,d){
+ const t=stampText(d),m=W*.05;
+ x.save();
+ if(stampStyle()==='cam'){
+  const fs=W*.068;x.font=`${fs}px VT323, monospace`;x.fillStyle='#fff';x.shadowColor='rgba(0,0,0,.55)';x.shadowOffsetX=x.shadowOffsetY=Math.max(1,W*.004);
+  x.textBaseline='top';x.fillText('▶ PLAY',ox+m,oy+m);
+  x.textBaseline='bottom';x.fillText(t.c1,ox+m,oy+H-m-fs);x.fillText(t.c2,ox+m,oy+H-m);
+ }else{
+  x.font=`700 ${W*.052}px "Share Tech Mono", monospace`;x.fillStyle='#ff8a2a';x.shadowColor='rgba(255,110,20,.8)';x.shadowBlur=W*.012;
+  x.textAlign='right';x.textBaseline='bottom';x.fillText(t.o,ox+W-m,oy+H-m);
+ }
+ x.restore();
+}
+function compose(d){
+ const W=gc.width,H=gc.height,[fl,ft,fr,fb]=isRecFrame()?[0,0,0,0]:FRAMES[S.frame];
+ const c=document.createElement('canvas');c.width=Math.round(W*(1+fl+fr));c.height=Math.round(H+W*(ft+fb));
+ const x=c.getContext('2d');
+ if(fl+fb){x.fillStyle='#fbf9f4';x.fillRect(0,0,c.width,c.height)}
+ const ox=Math.round(W*fl),oy=Math.round(W*ft);x.drawImage(gc,ox,oy);
+ if(S.date)drawStamp(x,ox,oy,W,H,d);
+ if(S.frame==='pola'&&S.caption){x.fillStyle='#3a332d';x.font=`700 ${W*.078}px Gaegu, cursive`;x.textAlign='center';x.textBaseline='middle';x.fillText(S.caption,c.width/2,oy+H+W*fb/2)}
+ return c;
+}
+const isRecFrame=()=>false;
+
+/* ---------- 화면 배치 ---------- */
+function layout(){
+ if(!isEdit()&&!video.videoWidth)return;
+ const vr=$('#view').getBoundingClientRect(),aw=vr.width-24,ah=vr.height-12;
+ const[fl,ft,fr,fb]=FRAMES[S.frame],a=aspectVal();
+ const ow=1+fl+fr,oh=1/a+ft+fb,iw=Math.max(40,Math.min(aw/ow,ah/oh));
+ stage.className=S.frame==='none'?'bare':'';
+ stage.style.padding=`${iw*ft}px ${iw*fr}px ${iw*fb}px ${iw*fl}px`;
+ pic.style.width=iw+'px';pic.style.height=iw/a+'px';
+ const cap=$('#cap');cap.hidden=S.frame!=='pola';cap.style.height=iw*fb+'px';cap.style.fontSize=Math.max(16,iw*.078)+'px';cap.value=S.caption;
+ $('#stO').style.fontSize=iw*.052+'px';$('#stC').style.fontSize=iw*.068+'px';
+ const st=stampStyle();$('#stO').hidden=!S.date||st!=='orange';$('#stC').hidden=!S.date||st!=='cam';
+ updStamp();
+}
+function updStamp(){const t=stampText(isEdit()&&editDate?editDate:new Date());$('#stO').textContent=t.o;$('#stC2').innerHTML=`${t.c1}<br>${t.c2}`}
+setInterval(updStamp,15000);
+addEventListener('resize',()=>setTimeout(layout,60));
+
+/* ---------- 렌더 루프 ---------- */
+let lastSrc=null;
+function loop(ts){
+ requestAnimationFrame(loop);
+ if(!gl||busy)return;
+ const t=ts/1000;
+ if(isEdit()){
+  if(!dirty)return;dirty=false;
+  const[w,h]=target(1400);draw(editImg,lastSrc!==editImg,w,h,0);lastSrc=editImg;
+ }else if(video.readyState>=2&&video.videoWidth){
+  const[w,h]=recState?[gc.width,gc.height]:target(1280);
+  draw(video,true,w,h,t);lastSrc=video;
+  if(recState){const x=recState.ctx;x.drawImage(gc,0,0);if(S.date)drawStamp(x,0,0,gc.width,gc.height,new Date());
+   const s=Math.floor((performance.now()-recState.t0)/1000);$('#recT').textContent=`${z(Math.floor(s/60))}:${z(s%60)}`}
+ }
+}
+requestAnimationFrame(loop);
+
+/* ---------- 카메라 ---------- */
+async function startCam(){
+ stopCam();
+ const want={video:{facingMode:facing,width:{ideal:1920},height:{ideal:1440}},audio:mode==='video'};
+ try{stream=await navigator.mediaDevices.getUserMedia(want)}
+ catch(e){
+  if(want.audio){try{want.audio=false;stream=await navigator.mediaDevices.getUserMedia(want);toast('마이크 없이 녹화돼요')}catch(e2){return camErr(e2)}}
+  else return camErr(e);
+ }
+ video.srcObject=stream;
+ try{await video.play()}catch(e){}
+ const ready=()=>{layout();$('#start').hidden=true};
+ video.videoWidth?ready():video.addEventListener('loadedmetadata',ready,{once:true});
+}
+function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+function camErr(e){
+ $('#start').hidden=false;
+ const m=e&&e.name==='NotAllowedError'?'카메라 권한이 꺼져 있어요. 설정 › Safari(또는 이 앱) › 카메라를 ‘허용’으로 바꿔 주세요.':
+  !navigator.mediaDevices?'이 주소에서는 카메라를 쓸 수 없어요. https 주소로 열어 주세요.':'카메라를 열지 못했어요: '+(e&&e.message||e);
+ $('#err').textContent=m;
+}
+
+/* ---------- 촬영 ---------- */
+async function fontsReady(){try{await Promise.all([document.fonts.load('40px VT323'),document.fonts.load('700 40px "Share Tech Mono"'),document.fonts.load('700 40px Gaegu')])}catch(e){}}
+async function takePhoto(){
+ const src=isEdit()?editImg:video;if(!isEdit()&&!video.videoWidth)return;
+ await fontsReady();
+ busy=true;
+ const[w,h]=target(isEdit()?Math.min(maxTex,3200):maxTex);
+ draw(src,true,w,h,performance.now()/1000);lastSrc=src;
+ const c=compose(isEdit()&&editDate?editDate:new Date());
+ busy=false;dirty=true;
+ const f=$('#flash');f.style.transition='none';f.style.opacity=.9;requestAnimationFrame(()=>{f.style.transition='opacity .35s';f.style.opacity=0});
+ const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
+ addShot(blob,'image');
+ if(isEdit())openReview(shots.length-1);
+}
+async function startRec(){
+ if(!video.videoWidth)return;
+ if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){toast('이 기기에서는 영상 녹화를 지원하지 않아요');return}
+ await fontsReady();
+ const rc=document.createElement('canvas');rc.width=gc.width;rc.height=gc.height;
+ const ctx=rc.getContext('2d');ctx.drawImage(gc,0,0);
+ const ms=rc.captureStream(30);
+ if(stream)stream.getAudioTracks().forEach(t=>ms.addTrack(t));
+ const mt=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+ let mr;try{mr=new MediaRecorder(ms,mt?{mimeType:mt,videoBitsPerSecond:6e6}:{})}catch(e){toast('녹화를 시작하지 못했어요');return}
+ const chunks=[];mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+ mr.onstop=()=>{const type=(mr.mimeType||mt||'video/mp4').split(';')[0];addShot(new Blob(chunks,{type}),'video')};
+ mr.start(1000);recState={mr,ctx,t0:performance.now()};
+ app.classList.add('rec');$('#recT').hidden=false;
+}
+function stopRec(){if(!recState)return;recState.mr.stop();recState=null;app.classList.remove('rec');$('#recT').hidden=true;layout()}
+
+let counting=false;
+async function shutter(){
+ if(mode==='video'){recState?stopRec():await countdown()&&startRec();return}
+ if(isEdit())return takePhoto();
+ if(await countdown())takePhoto();
+}
+async function countdown(){
+ if(!S.timer||counting)return!counting;
+ counting=true;const el=$('#count');
+ for(let i=S.timer;i>0;i--){el.textContent=i;await new Promise(r=>setTimeout(r,1000))}
+ el.textContent='';counting=false;return true;
+}
+
+/* ---------- 갤러리 ---------- */
+function addShot(blob,kind){
+ const ext=kind==='video'?(blob.type.includes('mp4')?'mp4':'webm'):'jpg';
+ const d=new Date(),name=`moment_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.${ext}`;
+ const shot={blob,kind,url:URL.createObjectURL(blob),file:new File([blob],name,{type:blob.type})};
+ if(kind==='video'){const v=document.createElement('video');v.muted=true;v.playsInline=true;v.src=shot.url;v.addEventListener('loadeddata',()=>{try{const c=document.createElement('canvas');c.width=160;c.height=160*v.videoHeight/v.videoWidth;c.getContext('2d').drawImage(v,0,0,c.width,c.height);shot.poster=c.toDataURL('image/jpeg',.7)}catch(e){}updThumb()},{once:true});v.currentTime=0.01}
+ shots.push(shot);updThumb();
+}
+function updThumb(){const s=shots[shots.length-1];$('#thumb').style.backgroundImage=s?`url(${s.kind==='video'?(s.poster||''):s.url})`:''}
+function openReview(i){
+ if(!shots.length){toast('아직 찍은 사진이 없어요');return}
+ cur=i;const s=shots[i],m=$('#rvMedia');
+ m.innerHTML=s.kind==='video'?`<video src="${s.url}" controls playsinline autoplay loop></video>`:`<img src="${s.url}" alt="">`;
+ $('#rvStrip').innerHTML=shots.map((x,j)=>`<button data-i="${j}" class="${j===i?'on':''} ${x.kind==='video'?'v':''}" style="background-image:url(${x.kind==='video'?(x.poster||''):x.url})"></button>`).join('');
+ $('#rvSave').textContent=s.kind==='video'?'영상 저장':'사진 앱에 저장';
+ $('#review').hidden=false;
+}
+async function saveShot(){
+ const s=shots[cur];if(!s)return;
+ if(navigator.canShare&&navigator.canShare({files:[s.file]})){try{await navigator.share({files:[s.file]})}catch(e){}return}
+ const a=document.createElement('a');a.href=s.url;a.download=s.file.name;document.body.appendChild(a);a.click();a.remove();
+}
+
+/* ---------- 앨범 편집 ---------- */
+function loadAlbum(file){
+ if(!file)return;
+ const img=new Image(),url=URL.createObjectURL(file);
+ img.onload=()=>{
+  const k=Math.min(1,3200/Math.max(img.naturalWidth,img.naturalHeight));
+  const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+  if(recState)stopRec();stopCam();
+  editImg=c;editDate=file.lastModified?new Date(file.lastModified):new Date();editAspect='orig';
+  mode='edit';lastSrc=null;dirty=true;syncUI();$('#start').hidden=true;layout();
+  toast('필터를 고르고 가운데 버튼을 누르면 저장돼요');
+ };
+ img.onerror=()=>toast('이 사진을 열지 못했어요');
+ img.src=url;
+}
+function backToCam(){mode='photo';editImg=null;syncUI();startCam()}
+
+/* ---------- UI ---------- */
+function renderFilters(){
+ $('#filters').innerHTML=FILTERS.map(f=>`<button class="fl ${f.id===S.f?'on':''}" data-f="${f.id}"><i style="background:${f.sw}"></i>${f.name}</button>`).join('');
+}
+function syncUI(){
+ const k=isEdit()?editAspect:S.aspect;
+ $('#bAspect').textContent=k==='orig'?'원본 비율':k;
+ $('#bDate').classList.toggle('on',S.date);
+ $('#bFrame').textContent=FRAME_NAMES[S.frame];$('#bFrame').classList.toggle('on',S.frame!=='none');
+ $('#bTimer').textContent=S.timer?`타이머 ${S.timer}초`:'타이머 끔';$('#bTimer').classList.toggle('on',!!S.timer);
+ $('#bTimer').hidden=isEdit();$('#bBack').hidden=!isEdit();
+ const v=Math.round(strength()*100);$('#str').value=v;$('#strV').textContent=v;$('#strRow').style.visibility=S.f==='pure'?'hidden':'visible';
+ app.classList.toggle('video',mode==='video');app.classList.toggle('edit',isEdit());
+ $('#mPhoto').classList.toggle('on',mode==='photo');$('#mVideo').classList.toggle('on',mode==='video');
+ renderFilters();save();dirty=true;
+}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>t.style.opacity=0,2400)}
+
+$('#filters').addEventListener('click',e=>{const b=e.target.closest('.fl');if(!b)return;S.f=b.dataset.f;syncUI();layout();b.scrollIntoView({inline:'center',behavior:'smooth',block:'nearest'})});
+$('#str').addEventListener('input',e=>{S.str[S.f]=+e.target.value;$('#strV').textContent=e.target.value;save();dirty=true});
+$('#bAspect').addEventListener('click',()=>{const L=isEdit()?['orig','3:4','1:1','9:16']:['3:4','1:1','9:16'];const k=isEdit()?editAspect:S.aspect;const n=L[(L.indexOf(k)+1)%L.length];isEdit()?editAspect=n:S.aspect=n;syncUI();layout()});
+$('#bDate').addEventListener('click',()=>{S.date=!S.date;syncUI();layout()});
+$('#bFrame').addEventListener('click',()=>{const L=['none','print','pola'];S.frame=L[(L.indexOf(S.frame)+1)%3];syncUI();layout()});
+$('#bTimer').addEventListener('click',()=>{const L=[0,3,10];S.timer=L[(L.indexOf(S.timer)+1)%3];syncUI()});
+$('#bAlbum').addEventListener('click',()=>$('#file').click());
+$('#goAlbum').addEventListener('click',()=>$('#file').click());
+$('#file').addEventListener('change',e=>{loadAlbum(e.target.files[0]);e.target.value=''});
+$('#bBack').addEventListener('click',backToCam);
+$('#cap').addEventListener('input',e=>{S.caption=e.target.value;save()});
+$('#shoot').addEventListener('click',shutter);
+$('#flip').addEventListener('click',()=>{if(recState)return;facing=facing==='user'?'environment':'user';startCam()});
+$('#mPhoto').addEventListener('click',()=>{if(mode==='photo')return;mode='photo';syncUI();startCam()});
+$('#mVideo').addEventListener('click',()=>{if(mode==='video')return;mode='video';syncUI();startCam()});
+$('#thumb').addEventListener('click',()=>openReview(shots.length-1));
+$('#rvStrip').addEventListener('click',e=>{const b=e.target.closest('button');if(b)openReview(+b.dataset.i)});
+$('#rvClose').addEventListener('click',()=>{$('#review').hidden=true;$('#rvMedia').innerHTML=''});
+$('#rvSave').addEventListener('click',saveShot);
+$('#rvDel').addEventListener('click',()=>{const s=shots.splice(cur,1)[0];if(s)URL.revokeObjectURL(s.url);updThumb();if(!shots.length){$('#review').hidden=true;$('#rvMedia').innerHTML=''}else openReview(Math.min(cur,shots.length-1))});
+$('#go').addEventListener('click',()=>{$('#err').textContent='';startCam()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recState)stopRec();stopCam()}else if(!isEdit()&&$('#start').hidden)startCam()});
+
+if(!gl){$('#err').textContent='이 브라우저는 WebGL을 지원하지 않아요.';$('#go').disabled=true}
+syncUI();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.__moment={FILTERS,S,loadAlbum,takePhoto,shots,syncUI,layout};
+}
+</script>
+</body>
+</html>
