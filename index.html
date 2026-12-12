@@ -37,6 +37,10 @@ header::-webkit-scrollbar{display:none}
 #cap::placeholder{color:#c2b8ab}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
 #count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:120px VT323,monospace;color:#fff;text-shadow:0 4px 20px rgba(0,0,0,.6);pointer-events:none}
+#zoom{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);display:flex;gap:6px;background:rgba(0,0,0,.35);padding:5px;border-radius:999px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#zoom button{min-width:34px;height:34px;border-radius:50%;border:0;background:rgba(0,0,0,.4);color:#fff;font-size:11px;font-weight:600;padding:0 4px}
+#zoom button.on{color:#ffcf3a;font-size:12px;min-width:42px;border-radius:999px}
+.edit #zoom{display:none}
 #recT{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#e5372b;color:#fff;border-radius:6px;padding:2px 10px;font:20px VT323,monospace}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 60px);transform:translateX(-50%);background:rgba(20,16,14,.92);border:1px solid var(--line);padding:8px 14px;border-radius:10px;font-size:13px;z-index:20;transition:opacity .3s;opacity:0;pointer-events:none;max-width:90vw;text-align:center}
 </style>
@@ -45,6 +49,7 @@ header::-webkit-scrollbar{display:none}
 <div id="app">
 <header>
 <button class="pill" id="bAlbum">앨범</button>
+<button class="pill" id="bEV">EV ±0.0</button>
 <button class="pill" id="bAspect">3:4</button>
 <button class="pill" id="bDate">날짜</button>
 <button class="pill" id="bFrame">프레임 없음</button>
@@ -62,6 +67,7 @@ header::-webkit-scrollbar{display:none}
 <div class="stamp" id="stC"><span>▶ PLAY</span><span id="stC2"></span></div>
 <div id="flash"></div>
 <div id="count"></div>
+<div id="zoom"></div>
 <div id="recT" hidden>00:00</div>
 </div>
 <input id="cap" maxlength="24" placeholder="문구를 적어 보세요" hidden>
@@ -70,7 +76,10 @@ header::-webkit-scrollbar{display:none}
 
 <style>
 #strRow{display:flex;align-items:center;gap:10px;padding:6px 18px 0;font-size:12px;color:var(--dim);flex:none}
-#str{flex:1;accent-color:var(--acc);height:28px}
+#str,#ev{flex:1;accent-color:var(--acc);height:28px}
+#evRow{display:flex;align-items:center;gap:10px;padding:6px 18px 0;font-size:12px;color:var(--dim);flex:none}
+#evV{width:36px;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
+#evRow button{background:var(--panel);border:1px solid var(--line);border-radius:8px;height:30px;padding:0 10px;font-size:12px}
 #strV{width:36px;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
 #filters{display:flex;gap:8px;overflow-x:auto;padding:8px 14px 4px;scrollbar-width:none;flex:none;scroll-snap-type:x proximity}
 #filters::-webkit-scrollbar{display:none}
@@ -78,6 +87,7 @@ header::-webkit-scrollbar{display:none}
 .fl i{display:block;width:58px;height:58px;margin:0 auto 4px;border-radius:14px;border:2px solid transparent;outline:1px solid var(--line)}
 .fl.on{color:var(--ink)}.fl.on i{border-color:var(--acc);outline-color:transparent}
 </style>
+<div id="evRow" hidden><span>밝기</span><input type="range" id="ev" min="-2" max="2" step="0.1" value="0"><span id="evV">0.0</span><button id="evReset">초기화</button></div>
 <div id="strRow"><span>강도</span><input type="range" id="str" min="0" max="100" value="100"><span id="strV">100</span></div>
 <nav id="filters"></nav>
 
@@ -178,10 +188,10 @@ const save=()=>{try{localStorage.setItem('moment',JSON.stringify(S))}catch(e){}}
 const gl=gc.getContext('webgl',{preserveDrawingBuffer:true,antialias:false,premultipliedAlpha:false});
 const VS=`attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
 const FS=`precision highp float;
-varying vec2 v;uniform sampler2D t;uniform vec2 res;uniform float time,str,mir;uniform vec4 crop;
+varying vec2 v;uniform sampler2D t;uniform vec2 res;uniform float time,str,mir,evm;uniform vec4 crop;
 uniform float wht,expo,con,sat,temp,tint,fade,grain,vig,chroma,scan,soft,bloom,leak;uniform vec3 shc,hic;
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-vec3 S(vec2 u){return texture2D(t,u).rgb;}
+vec3 S(vec2 u){return texture2D(t,u).rgb*evm;}
 void main(){
  vec2 q=v; if(mir>.5) q.x=1.-q.x;
  vec2 uv=crop.zw+q*crop.xy;
@@ -216,12 +226,12 @@ if(gl){
  for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
- for(const n of ['res','time','str','crop','mir',...Object.keys(P0)])U[n]=gl.getUniformLocation(pr,n);
+ for(const n of ['res','time','str','crop','mir','evm',...Object.keys(P0)])U[n]=gl.getUniformLocation(pr,n);
  maxTex=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_VIEWPORT_DIMS)[0],4096);
 }
 
 /* ---------- 상태 ---------- */
-let stream=null,facing='environment',mode='photo',editImg=null,editDate=null,editAspect='orig',dirty=true,recState=null,shots=[],cur=-1,busy=false;
+let track=null,backId=null,backTried=false,Z=1,zf=1,hw=null,dz=1,zPend=false,EV=0,hwEV=null,stream=null,facing='environment',mode='photo',editImg=null,editDate=null,editAspect='orig',dirty=true,recState=null,shots=[],cur=-1,busy=false;
 const isEdit=()=>mode==='edit';
 const ASP={'3:4':3/4,'1:1':1,'9:16':9/16};
 function srcDims(){return isEdit()?[editImg.width,editImg.height]:[video.videoWidth,video.videoHeight]}
@@ -235,6 +245,8 @@ function draw(src,upload,w,h,time){
  gl.viewport(0,0,w,h);
  if(upload)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);
  const[sw,sh]=srcDims(),ta=w/h,sa=sw/sh;let cx=1,cy=1;if(sa>ta)cx=ta/sa;else cy=sa/ta;
+ const d=isEdit()?1:dz;cx/=d;cy/=d;
+ gl.uniform1f(U.evm,Math.pow(2,swEV()));
  gl.uniform4f(U.crop,cx,cy,(1-cx)/2,(1-cy)/2);
  gl.uniform2f(U.res,w,h);gl.uniform1f(U.time,time);
  gl.uniform1f(U.str,filt().id==='pure'?0:strength());
@@ -314,18 +326,65 @@ function loop(ts){
 requestAnimationFrame(loop);
 
 /* ---------- 카메라 ---------- */
+const VIRT=/triple|dual wide|트리플|듀얼 광각/i, WIDE=/^(back camera|후면 카메라)$/i;
 async function startCam(){
  stopCam();
- const want={video:{facingMode:facing,width:{ideal:1920},height:{ideal:1440}},audio:mode==='video'};
+ const v={width:{ideal:1920},height:{ideal:1440}};
+ if(facing==='environment'&&backId)v.deviceId={exact:backId};else v.facingMode=facing;
+ const want={video:v,audio:mode==='video'};
  try{stream=await navigator.mediaDevices.getUserMedia(want)}
  catch(e){
   if(want.audio){try{want.audio=false;stream=await navigator.mediaDevices.getUserMedia(want);toast('마이크 없이 녹화돼요')}catch(e2){return camErr(e2)}}
   else return camErr(e);
  }
+ track=stream.getVideoTracks()[0];
+ if(facing==='environment'&&!backTried){
+  backTried=true;
+  try{
+   const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+   const caps=track.getCapabilities?track.getCapabilities():{};
+   const virt=ds.find(d=>VIRT.test(d.label)&&/triple|트리플/i.test(d.label))||ds.find(d=>VIRT.test(d.label));
+   if(caps.zoom&&virt&&virt.label!==track.label){backId=virt.deviceId;return startCam()}
+   if(!caps.zoom&&VIRT.test(track.label)){const w=ds.find(d=>WIDE.test(d.label));if(w){backId=w.deviceId;return startCam()}}
+  }catch(e){}
+ }
+ setupCaps();
  video.srcObject=stream;
  try{await video.play()}catch(e){}
  const ready=()=>{layout();$('#start').hidden=true};
  video.videoWidth?ready():video.addEventListener('loadedmetadata',ready,{once:true});
+}
+function setupCaps(){
+ const c=track&&track.getCapabilities?track.getCapabilities():{};
+ hw=c.zoom&&c.zoom.max>c.zoom.min?{min:c.zoom.min,max:c.zoom.max}:null;
+ zf=hw&&VIRT.test(track.label)?.5:1;
+ hwEV=c.exposureCompensation&&c.exposureCompensation.max>c.exposureCompensation.min?c.exposureCompensation:null;
+ Z=1;dz=1;setZoom(1,true);applyEV();
+}
+const zMin=()=>hw?Math.max(.5,hw.min*zf):1;
+const zMax=()=>facing==='user'?4:Math.min(10,Math.max(8,hw?hw.max*zf:0));
+function setZoom(z,now){
+ Z=Math.min(zMax(),Math.max(zMin(),z));showZoom();
+ if(now)return applyZoom();
+ if(!zPend){zPend=true;requestAnimationFrame(applyZoom)}
+}
+async function applyZoom(){
+ zPend=false;const want=Z/zf;let h=1;
+ if(hw){h=Math.min(hw.max,Math.max(hw.min,want));try{await track.applyConstraints({advanced:[{zoom:h}]})}catch(e){h=1}}
+ dz=Math.max(1,want/h);dirty=true;
+}
+const fmtZ=z=>(z<1||z%1>.05?z.toFixed(1):Math.round(z))+'×';
+function showZoom(){
+ const P=[.5,1,2,4,8].filter(v=>v>=zMin()-.01&&v<=zMax()+.01);
+ const near=P.reduce((a,b)=>Math.abs(b-Z)<Math.abs(a-Z)?b:a,P[0]);
+ $('#zoom').innerHTML=P.map(v=>`<button data-z="${v}" class="${v===near?'on':''}">${v===near?fmtZ(Z):(v<1?'.5':v)}</button>`).join('');
+}
+const swEV=()=>hwEV&&!isEdit()?0:EV;
+async function applyEV(){
+ if(hwEV&&track&&!isEdit()){const v=Math.min(hwEV.max,Math.max(hwEV.min,EV));try{await track.applyConstraints({advanced:[{exposureCompensation:v}]})}catch(e){hwEV=null}}
+ dirty=true;
+ $('#bEV').textContent='EV '+(EV>0?'+':EV<0?'−':'±')+Math.abs(EV).toFixed(1);$('#bEV').classList.toggle('on',EV!==0);
+ $('#ev').value=EV;$('#evV').textContent=(EV>0?'+':'')+EV.toFixed(1);
 }
 function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 function camErr(e){
@@ -451,6 +510,15 @@ $('#file').addEventListener('change',e=>{loadAlbum(e.target.files[0]);e.target.v
 $('#bBack').addEventListener('click',backToCam);
 $('#cap').addEventListener('input',e=>{S.caption=e.target.value;save()});
 $('#shoot').addEventListener('click',shutter);
+$('#zoom').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setZoom(+b.dataset.z)});
+$('#bEV').addEventListener('click',()=>{$('#evRow').hidden=!$('#evRow').hidden});
+$('#ev').addEventListener('input',e=>{EV=+e.target.value;applyEV()});
+$('#evReset').addEventListener('click',()=>{EV=0;applyEV()});
+{let d0=0,z0=1;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+ const vw=$('#view');
+ vw.addEventListener('touchstart',e=>{if(e.touches.length===2&&!isEdit()){d0=dist(e.touches);z0=Z}},{passive:true});
+ vw.addEventListener('touchmove',e=>{if(e.touches.length===2&&d0){e.preventDefault();setZoom(z0*dist(e.touches)/d0)}},{passive:false});
+ vw.addEventListener('touchend',e=>{if(e.touches.length<2)d0=0},{passive:true});}
 $('#flip').addEventListener('click',()=>{if(recState)return;facing=facing==='user'?'environment':'user';startCam()});
 $('#mPhoto').addEventListener('click',()=>{if(mode==='photo')return;mode='photo';syncUI();startCam()});
 $('#mVideo').addEventListener('click',()=>{if(mode==='video')return;mode='video';syncUI();startCam()});
