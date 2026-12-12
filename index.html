@@ -464,7 +464,11 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recStat
 
 if(!gl){$('#err').textContent='이 브라우저는 WebGL을 지원하지 않아요.';$('#go').disabled=true}
 syncUI();
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+ const had=!!navigator.serviceWorker.controller;let reloaded=false;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded){reloaded=true;location.reload()}});
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{reg.update();document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update()})}).catch(()=>{});
+}
 window.__moment={FILTERS,S,loadAlbum,takePhoto,shots,syncUI,layout};
 }
 </script>
