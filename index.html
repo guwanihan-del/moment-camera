@@ -148,13 +148,15 @@ const $=s=>document.querySelector(s);
 const app=$('#app'),video=$('#vid'),gc=$('#gl'),stage=$('#stage'),pic=$('#pic');
 
 /* ---------- 필터 정의 ---------- */
-const P0={expo:0,con:1,sat:1,temp:0,tint:0,fade:0,grain:0,vig:0,chroma:0,scan:0,soft:0,bloom:0,leak:0,shc:[0,0,0],hic:[0,0,0]};
+const P0={wht:1,expo:0,con:1,sat:1,temp:0,tint:0,fade:0,grain:0,vig:0,chroma:0,scan:0,soft:0,bloom:0,leak:0,shc:[0,0,0],hic:[0,0,0]};
 const FILTERS=[
  {id:'pure',name:'Pure',sw:'linear-gradient(135deg,#e9e4dc,#8a8580)',p:{}},
  {id:'tape',name:'Tape 97',stamp:'cam',sw:'linear-gradient(135deg,#2f3d4c 0%,#7b8a8f 50%,#c89a6c 100%)',
   p:{expo:.04,con:.86,sat:.74,temp:.1,tint:-.12,fade:.1,grain:.1,vig:.38,chroma:.0035,scan:.08,soft:1.3,shc:[0,.025,.06],hic:[.05,.03,-.02]}},
  {id:'night',name:'Night Tape',stamp:'cam',sw:'linear-gradient(135deg,#0d1a14,#2e4a3a 60%,#9bb07a)',
   p:{expo:.07,con:1.08,sat:.55,temp:-.05,tint:-.3,fade:.06,grain:.16,vig:.5,chroma:.0045,scan:.12,soft:1.6,shc:[-.02,.05,.02],hic:[.02,.05,.0]}},
+ {id:'sunny',name:'Sunny Day',sw:'linear-gradient(135deg,#e9dcae,#8fa35e 55%,#2f4636)',
+  p:{wht:.9,expo:.09,con:.9,sat:.97,temp:.13,tint:-.07,fade:.1,grain:.05,vig:.16,soft:.9,bloom:.12,shc:[-.04,.04,.01],hic:[.03,.02,-.1],leak:.05}},
  {id:'instax',name:'Insta Mini',sw:'linear-gradient(135deg,#f6e3c8,#e9b48c 55%,#8fa79a)',
   p:{expo:.13,con:.9,sat:.86,temp:.17,tint:.05,fade:.13,grain:.05,vig:.28,soft:.7,shc:[-.02,.035,.03],hic:[.05,.035,-.03],leak:.16}},
  {id:'pearl',name:'Pearl Flash',sw:'linear-gradient(135deg,#ffffff,#e6e9f0 55%,#b9c2d0)',
@@ -177,7 +179,7 @@ const gl=gc.getContext('webgl',{preserveDrawingBuffer:true,antialias:false,premu
 const VS=`attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
 const FS=`precision highp float;
 varying vec2 v;uniform sampler2D t;uniform vec2 res;uniform float time,str,mir;uniform vec4 crop;
-uniform float expo,con,sat,temp,tint,fade,grain,vig,chroma,scan,soft,bloom,leak;uniform vec3 shc,hic;
+uniform float wht,expo,con,sat,temp,tint,fade,grain,vig,chroma,scan,soft,bloom,leak;uniform vec3 shc,hic;
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 vec3 S(vec2 u){return texture2D(t,u).rgb;}
 void main(){
@@ -197,7 +199,7 @@ void main(){
  c=mix(vec3(l),c,sat);
  c+=shc*(1.-smoothstep(0.,.55,l))+hic*smoothstep(.45,1.,l);
  c+=bloom*smoothstep(.55,1.,l)*.35+bloom*.04;
- c=mix(vec3(fade),vec3(1.-fade*.25),clamp(c,0.,1.));
+ c=mix(vec3(fade),vec3(wht-fade*.25),clamp(c,0.,1.));
  c+=leak*vec3(1.,.45,.15)*smoothstep(.55,1.05,v.x)*(.6+.4*sin(v.y*3.+1.));
  c*=1.-vig*smoothstep(.3,.85,distance(v,vec2(.5)));
  if(scan>0.) c*=1.-scan*(.5+.5*sin(v.y*res.y*1.5708));
